@@ -12,13 +12,13 @@
         "name": "IdolFap",
         "packageName": "eu.kanade.tachiyomi.extension.all.idolfap",
         "resources": {
-          "apkUrl": "https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/idolfap-v1.0.1.apk",
+          "apkUrl": "https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/idolfap-v1.0.2.apk",
           "iconUrl": "https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/icon/eu.kanade.tachiyomi.extension.all.idolfap.png",
-          "jarUrl": "https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/idolfap-tachimanga-v1.0.1.jar"
+          "jarUrl": "https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/idolfap-tachimanga-v1.0.2.jar"
         },
         "extensionLib": "1.4",
-        "versionCode": "2",
-        "versionName": "1.0.1",
+        "versionCode": "3",
+        "versionName": "1.0.2",
         "contentWarning": "CONTENT_WARNING_NSFW",
         "sources": [
           {

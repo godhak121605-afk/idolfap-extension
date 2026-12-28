@@ -35,12 +35,12 @@ class IdolFap : HttpSource(), ConfigurableSource {
     override val name = "IdolFap"
     override val baseUrl = "https://idolfap.com"
     override val lang = "all"
-    override val versionId = 2
+    override val versionId = 3
     override val id = 5571223948171201L
     override val supportsLatest = true
 
     override val client: OkHttpClient = network.client.newBuilder()
-        .rateLimit(3, 1, TimeUnit.SECONDS)
+        .rateLimit(1, 1, TimeUnit.SECONDS)
         .build()
 
     override fun headersBuilder(): Headers.Builder = super.headersBuilder()
@@ -61,6 +61,7 @@ class IdolFap : HttpSource(), ConfigurableSource {
 
     private fun feedCreatorsPage(response: Response): MangasPage {
         val doc = response.asJsoup()
+        doc.throwIfBlocked()
         val result = LinkedHashMap<String, SManga>()
         doc.select("article.post[data-id]").forEach { article ->
             article.select("div.post-categories a[href]").forEach { a ->
@@ -122,9 +123,11 @@ class IdolFap : HttpSource(), ConfigurableSource {
     }
 
     private fun parseSearchResponse(response: Response, tag: String): List<SManga> {
+        val raw = response.body?.string().orEmpty()
         val root = try {
-            JSONArray(response.body?.string().orEmpty())
+            JSONArray(raw)
         } catch (e: JSONException) {
+            if (raw.contains(BLOCK_MARKER, ignoreCase = true)) throw IllegalStateException(BLOCK_MESSAGE)
             return emptyList()
         }
         val result = LinkedHashMap<String, SManga>()
@@ -147,6 +150,7 @@ class IdolFap : HttpSource(), ConfigurableSource {
     }
 
     private fun parseAzList(doc: Document): List<SManga> {
+        doc.throwIfBlocked()
         val result = LinkedHashMap<String, SManga>()
         doc.select("div.letter-section a[href]").forEach { a ->
             val idolPath = idolPathFromHref(a.attr("href")) ?: return@forEach
@@ -172,6 +176,7 @@ class IdolFap : HttpSource(), ConfigurableSource {
 
     override fun mangaDetailsParse(response: Response): SManga {
         val doc = response.asJsoup()
+        doc.throwIfBlocked()
         val path = toPath(response.request.url.toString())
         if (path.startsWith("/creator/")) return parseCreatorDetails(doc, path)
         return SManga.create().apply {
@@ -239,6 +244,9 @@ class IdolFap : HttpSource(), ConfigurableSource {
                 }
             }
             if (doc == null) break
+            if (doc.isBlocked()) {
+                if (page == 1) doc.throwIfBlocked() else break
+            }
             if (page == 1) lastPage = parseLastPage(doc) ?: 1
             val items = parseArticles(doc)
             if (items.isEmpty()) break
@@ -314,6 +322,7 @@ class IdolFap : HttpSource(), ConfigurableSource {
 
     override fun pageListParse(response: Response): List<Page> {
         val doc = response.asJsoup()
+        doc.throwIfBlocked()
 
         val images = doc.select("a.post-media-item[href]")
             .mapNotNull { a ->
@@ -348,6 +357,13 @@ class IdolFap : HttpSource(), ConfigurableSource {
     override fun getChapterUrl(chapter: SChapter): String = "$baseUrl${toPath(chapter.url)}"
 
     // ---------- Helpers ----------
+
+    private fun Document.isBlocked(): Boolean =
+        selectFirst("h1.title")?.text()?.trim()?.equals("Sorry. Please try later", ignoreCase = true) == true
+
+    private fun Document.throwIfBlocked() {
+        if (isBlocked()) throw IllegalStateException(BLOCK_MESSAGE)
+    }
 
     private fun hasNextPage(doc: Document): Boolean =
         doc.selectFirst("div.page-pagination a[aria-label=Next]") != null
@@ -450,6 +466,9 @@ class IdolFap : HttpSource(), ConfigurableSource {
         private const val ACCEPT =
             "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"
         private const val TAG_HEADER = "X-IdolFap-Tag"
+        private const val BLOCK_MARKER = "Sorry. Please try later"
+        private const val BLOCK_MESSAGE =
+            "IdolFap: the site says \"Please try later\". Wait a few minutes, then refresh. If it repeats, try a different network."
         private const val MAX_GENRES = 40
         private const val MAX_CHAPTER_PAGES = 2000
 
