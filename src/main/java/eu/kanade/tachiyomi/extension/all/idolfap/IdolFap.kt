@@ -1,5 +1,9 @@
 package eu.kanade.tachiyomi.extension.all.idolfap
 
+import android.content.Context
+import androidx.preference.ListPreference
+import androidx.preference.PreferenceManager
+import androidx.preference.PreferenceScreen
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.network.POST
 import eu.kanade.tachiyomi.network.interceptor.rateLimit
@@ -9,6 +13,7 @@ import eu.kanade.tachiyomi.source.model.MangasPage
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
+import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.util.asJsoup
 import okhttp3.FormBody
@@ -25,12 +30,12 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
-class IdolFap : HttpSource() {
+class IdolFap : HttpSource(), ConfigurableSource {
 
     override val name = "IdolFap"
     override val baseUrl = "https://idolfap.com"
     override val lang = "all"
-    override val versionId = 1
+    override val versionId = 2
     override val id = 5571223948171201L
     override val supportsLatest = true
 
@@ -44,53 +49,43 @@ class IdolFap : HttpSource() {
         .set("Accept-Language", "en-US,en;q=0.9")
         .set("Referer", "$baseUrl/")
 
-    // ---------- Feed: Popular and Latest ----------
+    // ---------- Feed: Popular and Latest (creators, newest first) ----------
 
     override fun popularMangaRequest(page: Int): Request = GET(feedUrl(page), headers)
 
-    override fun popularMangaParse(response: Response): MangasPage = feedPage(response)
+    override fun popularMangaParse(response: Response): MangasPage = feedCreatorsPage(response)
 
     override fun latestUpdatesRequest(page: Int): Request = GET(feedUrl(page), headers)
 
-    override fun latestUpdatesParse(response: Response): MangasPage = feedPage(response)
+    override fun latestUpdatesParse(response: Response): MangasPage = feedCreatorsPage(response)
 
-    private fun feedPage(response: Response): MangasPage {
+    private fun feedCreatorsPage(response: Response): MangasPage {
         val doc = response.asJsoup()
-        return MangasPage(parseFeedMangas(doc), hasNextPage(doc))
+        val result = LinkedHashMap<String, SManga>()
+        doc.select("article.post[data-id]").forEach { article ->
+            article.select("div.post-categories a[href]").forEach { a ->
+                val path = creatorPathFromHref(a.attr("href")) ?: return@forEach
+                val title = a.text().trim().ifEmpty { path.trim('/').substringAfterLast('/') }
+                val manga = SManga.create().apply {
+                    url = path
+                    this.title = title
+                }
+                result.putIfAbsent(path, manga)
+            }
+        }
+        return MangasPage(result.values.toList(), hasNextPage(doc))
+    }
+
+    private fun creatorPathFromHref(raw: String): String? {
+        val path = toPath(raw)
+        if (!path.startsWith("/creator/")) return null
+        val name = path.removePrefix("/creator/").trim('/')
+        if (name.isEmpty() || name.contains('/')) return null
+        return "/creator/$name/"
     }
 
     private fun feedUrl(page: Int): String =
         if (page <= 1) "$baseUrl/" else "$baseUrl/page/$page/"
-
-    private fun parseFeedMangas(doc: Document): List<SManga> {
-        val result = LinkedHashMap<String, SManga>()
-        doc.select("article.post[data-id]").forEach { article ->
-            val manga = articleToManga(article) ?: return@forEach
-            result.putIfAbsent(manga.url, manga)
-        }
-        return result.values.toList()
-    }
-
-    private fun articleToManga(article: Element): SManga? {
-        val categoryLinks = article.select("div.post-categories a[href]")
-        val idol = categoryLinks.firstOrNull { it.attr("href").trim().startsWith("/idols/") } ?: return null
-        val path = idolPathFromHref(idol.attr("href")) ?: return null
-
-        val title = article.selectFirst("div.post-details-left a")?.text()?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: idol.text().trim().ifEmpty { path.trim('/').substringAfterLast('/') }
-
-        val thumb = article.selectFirst("img")
-            ?.let { it.attr("data-src").trim().ifEmpty { it.attr("src").trim() } }
-            ?.takeIf { it.isNotEmpty() }
-            ?.let(::absUrl)
-
-        return SManga.create().apply {
-            url = path
-            this.title = title
-            thumbnail_url = thumb
-        }
-    }
 
     // ---------- Search and Browse ----------
 
@@ -155,9 +150,11 @@ class IdolFap : HttpSource() {
         val result = LinkedHashMap<String, SManga>()
         doc.select("div.letter-section a[href]").forEach { a ->
             val idolPath = idolPathFromHref(a.attr("href")) ?: return@forEach
+            val slug = idolPath.trim('/').substringAfterLast('/')
             val manga = SManga.create().apply {
                 url = idolPath
-                title = a.text().trim().ifEmpty { idolPath.trim('/').substringAfterLast('/') }
+                title = a.text().trim().ifEmpty { slug }
+                thumbnail_url = "$baseUrl/img/$slug.png"
             }
             result.putIfAbsent(manga.url, manga)
         }
@@ -169,13 +166,14 @@ class IdolFap : HttpSource() {
         return "/tag/$slug/$tag/"
     }
 
-    // ---------- Manga details (idol page and tag page) ----------
+    // ---------- Manga details (creator page, idol page and tag page) ----------
 
     override fun mangaDetailsRequest(manga: SManga): Request = GET(getMangaUrl(manga), headers)
 
     override fun mangaDetailsParse(response: Response): SManga {
         val doc = response.asJsoup()
         val path = toPath(response.request.url.toString())
+        if (path.startsWith("/creator/")) return parseCreatorDetails(doc, path)
         return SManga.create().apply {
             url = path
             title = doc.selectFirst("a.title")?.text()?.trim()?.takeIf { it.isNotEmpty() }
@@ -190,6 +188,17 @@ class IdolFap : HttpSource() {
             genre = collectGenres(doc).takeIf { it.isNotEmpty() }
             status = SManga.COMPLETED
         }
+    }
+
+    private fun parseCreatorDetails(doc: Document, path: String): SManga = SManga.create().apply {
+        url = path
+        title = doc.selectFirst("p.card__name")?.text()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: doc.selectFirst("p.title")?.text()?.trim()?.takeIf { it.isNotEmpty() }
+            ?: path.trim('/').substringAfterLast('/')
+        thumbnail_url = doc.selectFirst("img.card__image")?.attr("src")?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?.let(::absUrl)
+        status = SManga.COMPLETED
     }
 
     private fun collectGenres(doc: Document): String =
@@ -216,9 +225,10 @@ class IdolFap : HttpSource() {
     private fun fetchAllChapters(rawUrl: String): List<SChapter> {
         val path = toPath(rawUrl)
         val chapters = LinkedHashMap<String, SChapter>()
+        val maxPages = pagesPreference()
         var page = 1
         var lastPage = 1
-        while (page <= MAX_CHAPTER_PAGES) {
+        while (page <= MAX_CHAPTER_PAGES && page <= maxPages) {
             val url = listingUrl(path, page)
             val doc = client.newCall(GET(url, headers)).execute().use { response ->
                 if (!response.isSuccessful) {
@@ -228,15 +238,18 @@ class IdolFap : HttpSource() {
                     response.asJsoup()
                 }
             }
-            if (doc == null) return chapters.values.toList()
+            if (doc == null) break
             if (page == 1) lastPage = parseLastPage(doc) ?: 1
             val items = parseArticles(doc)
-            if (items.isEmpty()) return chapters.values.toList()
+            if (items.isEmpty()) break
             items.forEach { chapters.putIfAbsent(it.url, it) }
             if (page >= lastPage) break
             page++
         }
-        return chapters.values.toList()
+        // Unique descending numbers stop "Skip duplicate chapters" merging posts.
+        val list = chapters.values.toList()
+        list.forEachIndexed { index, chapter -> chapter.chapter_number = (list.size - index).toFloat() }
+        return list
     }
 
     private fun listingUrl(path: String, page: Int): String {
@@ -402,7 +415,36 @@ class IdolFap : HttpSource() {
 
     private class TagFilter : Filter.Select<String>("Tag", TAG_VALUES)
 
+    // ---------- Settings (OnlyHaven-style post page limit) ----------
+
+    override fun setupPreferenceScreen(screen: PreferenceScreen) {
+        prefContext = screen.context
+        ListPreference(screen.context).apply {
+            key = PREF_POSTS_PAGES
+            title = "Posts to load"
+            summary = "Each page has up to $POSTS_PER_PAGE posts. Loading more pages costs more time and network traffic.\nCurrently: %s"
+            entries = Array<CharSequence>(PAGES_MAX) { "${it + 1} ${if (it == 0) "page" else "pages"} (${(it + 1) * POSTS_PER_PAGE} posts)" } + "All"
+            entryValues = Array<CharSequence>(PAGES_MAX) { (it + 1).toString() } + PAGES_ALL
+            setDefaultValue(PAGES_DEFAULT)
+        }.let(screen::addPreference)
+    }
+
+    private fun pagesPreference(): Int {
+        val context = prefContext ?: return PAGES_DEFAULT.toInt()
+        val raw = PreferenceManager.getDefaultSharedPreferences(context)
+            .getString(PREF_POSTS_PAGES, PAGES_DEFAULT) ?: PAGES_DEFAULT
+        return if (raw == PAGES_ALL) Int.MAX_VALUE else raw.toIntOrNull()?.coerceAtLeast(1) ?: PAGES_DEFAULT.toInt()
+    }
+
     companion object {
+        @Volatile
+        private var prefContext: Context? = null
+
+        private const val PREF_POSTS_PAGES = "posts_pages"
+        private const val POSTS_PER_PAGE = 15
+        private const val PAGES_DEFAULT = "10"
+        private const val PAGES_MAX = 25
+        private const val PAGES_ALL = "all"
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
         private const val ACCEPT =

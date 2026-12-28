@@ -11,8 +11,8 @@ android {
         applicationId = "eu.kanade.tachiyomi.extension.all.idolfap"
         minSdk = 23
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
     }
 
     signingConfigs {
@@ -52,6 +52,7 @@ android {
 
 dependencies {
     compileOnly("com.github.tachiyomiorg:extensions-lib:1.4.4")
+    compileOnly("androidx.preference:preference:1.2.1")
     compileOnly("com.squareup.okhttp3:okhttp:5.0.0-alpha.11")
     compileOnly("com.squareup.okio:okio:3.3.0")
     compileOnly("io.reactivex:rxjava:1.3.8")
