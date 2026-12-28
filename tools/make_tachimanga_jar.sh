@@ -52,6 +52,20 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
 fi
 
+APKANALYZER="$(command -v apkanalyzer 2>/dev/null || true)"
+if [ -z "$APKANALYZER" ]; then
+  for base in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "/opt/homebrew/share/android-commandlinetools" "/usr/local/lib/android/sdk"; do
+    if [ -n "$base" ] && [ -x "$base/cmdline-tools/latest/bin/apkanalyzer" ]; then
+      APKANALYZER="$base/cmdline-tools/latest/bin/apkanalyzer"
+      break
+    fi
+  done
+fi
+if [ -z "$APKANALYZER" ]; then
+  echo "apkanalyzer not found (set ANDROID_HOME); cannot decode AndroidManifest.xml" >&2
+  exit 1
+fi
+
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -64,23 +78,48 @@ PY
 
 "$DEX_TOOLS_DIR/d2j-dex2jar.sh" -f -o "$TMP/classes.jar" "$TMP/apk/classes.dex"
 
+# Tachimanga reads AndroidManifest.xml from the JAR as plain XML text.
+"$APKANALYZER" manifest print "$APK" > "$TMP/manifest.printed.xml"
+python3 - "$TMP/manifest.printed.xml" "$TMP/AndroidManifest.xml" <<'PY'
+import sys
+xml = open(sys.argv[1], encoding="utf-8").read()
+extra = """        <meta-data
+            android:name="tachiyomix.name"
+            android:value="IdolFap" />
+
+        <meta-data
+            android:name="tachiyomix.contentWarning"
+            android:value="3" />
+
+        <meta-data
+            android:name="tachiyomix.extensionLib"
+            android:value="1.4" />
+
+"""
+marker = "    </application>"
+if marker not in xml:
+    raise SystemExit("Unexpected manifest format: no </application>")
+xml = xml.replace(marker, extra + marker, 1)
+open(sys.argv[2], "w", encoding="utf-8").write(xml)
+PY
+
 OUT_ABS="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
 rm -f "$OUT_ABS"
-python3 - "$TMP/apk" "$TMP/classes.jar" "$OUT_ABS" <<'PY'
+python3 - "$TMP/apk" "$TMP/classes.jar" "$TMP/AndroidManifest.xml" "$OUT_ABS" <<'PY'
 import sys, zipfile
 from pathlib import Path
 
-apk_dir, classes_jar, out_jar = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+apk_dir, classes_jar, manifest_xml, out_jar = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), sys.argv[4]
 with zipfile.ZipFile(out_jar, "w", zipfile.ZIP_DEFLATED) as out:
     with zipfile.ZipFile(classes_jar) as z:
         for info in z.infolist():
             if info.is_dir() or info.filename.startswith("META-INF/"):
                 continue
             out.writestr(info.filename, z.read(info.filename))
-    for name in ("AndroidManifest.xml", "resources.arsc"):
-        path = apk_dir / name
-        if path.is_file():
-            out.write(path, name)
+    out.write(manifest_xml, "AndroidManifest.xml")
+    arsc = apk_dir / "resources.arsc"
+    if arsc.is_file():
+        out.write(arsc, "resources.arsc")
     for folder in ("res", "kotlin"):
         root = apk_dir / folder
         if root.is_dir():
