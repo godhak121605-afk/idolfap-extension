@@ -18,6 +18,7 @@ set -euo pipefail
 APK="${1:?usage: make_tachimanga_jar.sh <input.apk> <output.jar>}"
 OUT="${2:?usage: make_tachimanga_jar.sh <input.apk> <output.jar>}"
 
+KEYSTORE_SET="${KEYSTORE:+1}"
 KEYSTORE="${KEYSTORE:-$HOME/.android/debug.keystore}"
 KEYSTORE_PASS="${KEYSTORE_PASS:-android}"
 KEY_ALIAS="${KEY_ALIAS:-androiddebugkey}"
@@ -40,8 +41,15 @@ PY
 fi
 
 if [ ! -f "$KEYSTORE" ]; then
-  echo "Keystore not found: $KEYSTORE" >&2
-  exit 1
+  if [ -n "$KEYSTORE_SET" ]; then
+    echo "Keystore not found: $KEYSTORE" >&2
+    exit 1
+  fi
+  # Default debug keystore does not exist yet: create one (same defaults as Android Studio).
+  mkdir -p "$(dirname "$KEYSTORE")"
+  keytool -genkeypair -keystore "$KEYSTORE" -storepass "$KEYSTORE_PASS" -keypass "$KEY_PASS" \
+    -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=Android Debug,O=Android,C=US" >/dev/null 2>&1
 fi
 
 TMP="$(mktemp -d)"
