@@ -29,6 +29,8 @@ VERSION_CODE = 1
 VERSION_NAME = "1.0.0"
 APK_FILE = f"idolfap-v{VERSION_NAME}.apk"
 JAR_FILE = f"idolfap-tachimanga-v{VERSION_NAME}.jar"
+ICON_FILE = f"icon/{PKG}.png"
+ICON_URL = f"{RAW_BASE_URL}/{ICON_FILE}"
 EXTENSION_LIB = "1.4"
 SIGNING_KEY = os.environ.get(
     "IDOLFAP_SIGNING_KEY",
@@ -86,6 +88,7 @@ def _encode_resources() -> bytes:
     return b"".join(
         [
             _string(1, f"{RAW_BASE_URL}/{APK_FILE}"),
+            _string(2, ICON_URL),
             _string(501, f"{RAW_BASE_URL}/{JAR_FILE}"),
         ]
     )
@@ -115,6 +118,7 @@ def _encode_index() -> bytes:
             _string(2, "IDOLFAP"),
             _string(3, SIGNING_KEY),
             _payload(4, contact),
+            _string(5, ICON_URL),
             _payload(101, extension_list),
         ]
     )
@@ -126,6 +130,7 @@ def _modern_json() -> dict[str, object]:
         "badgeLabel": "IDOLFAP",
         "signingKey": SIGNING_KEY,
         "contact": {"website": REPOSITORY_URL},
+        "iconUrl": ICON_URL,
         "extensionList": {
             "extensions": [
                 {
@@ -133,6 +138,7 @@ def _modern_json() -> dict[str, object]:
                     "packageName": PKG,
                     "resources": {
                         "apkUrl": f"{RAW_BASE_URL}/{APK_FILE}",
+                        "iconUrl": ICON_URL,
                         "jarUrl": f"{RAW_BASE_URL}/{JAR_FILE}",
                     },
                     "extensionLib": EXTENSION_LIB,
@@ -154,6 +160,9 @@ def _modern_json() -> dict[str, object]:
 
 
 def _legacy_json() -> list[dict[str, object]]:
+    colon_fp = ":".join(
+        SIGNING_KEY[i : i + 2].upper() for i in range(0, len(SIGNING_KEY), 2)
+    )
     return [
         {
             "name": f"Tachiyomi: {EXT_NAME}",
@@ -163,6 +172,7 @@ def _legacy_json() -> list[dict[str, object]]:
             "code": VERSION_CODE,
             "version": VERSION_NAME,
             "nsfw": 1,
+            "signingKeyFingerprint": colon_fp,
             "sources": [
                 {
                     "name": SOURCE_NAME,
@@ -185,7 +195,7 @@ def _write_json(path: Path, value: object, *, compact: bool = False) -> None:
 
 
 def main() -> None:
-    for name in (APK_FILE, JAR_FILE):
+    for name in (APK_FILE, JAR_FILE, ICON_FILE):
         asset = REPO_DIR / name
         if not asset.is_file():
             raise FileNotFoundError(f"Missing repository asset: {asset}")
@@ -197,6 +207,7 @@ def main() -> None:
             "index_v2": f"{RAW_BASE_URL}/index.pb",
             "meta": {
                 "name": "IdolFap Extensions",
+                "shortName": "IDOLFAP",
                 "website": REPOSITORY_URL,
                 "signingKeyFingerprint": SIGNING_KEY,
             },

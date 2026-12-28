@@ -5,6 +5,7 @@
   "contact": {
     "website": "https://github.com/godhak121605-afk/idolfap-extension"
   },
+  "iconUrl": "https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/icon/eu.kanade.tachiyomi.extension.all.idolfap.png",
   "extensionList": {
     "extensions": [
       {
@@ -12,6 +13,7 @@
         "packageName": "eu.kanade.tachiyomi.extension.all.idolfap",
         "resources": {
           "apkUrl": "https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/idolfap-v1.0.0.apk",
+          "iconUrl": "https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/icon/eu.kanade.tachiyomi.extension.all.idolfap.png",
           "jarUrl": "https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/idolfap-tachimanga-v1.0.0.jar"
         },
         "extensionLib": "1.4",

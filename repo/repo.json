@@ -2,6 +2,7 @@
   "index_v2": "https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/index.pb",
   "meta": {
     "name": "IdolFap Extensions",
+    "shortName": "IDOLFAP",
     "website": "https://github.com/godhak121605-afk/idolfap-extension",
     "signingKeyFingerprint": "512543b97eda8d76fc63da8bda55b950724dae3cab915f8f92ee6d6f237874ff"
   }

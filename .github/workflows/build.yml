@@ -91,6 +91,7 @@ jobs:
             find "$PUBLISH_DIR" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           fi
           cp repo/idolfap-v1.0.0.apk repo/idolfap-tachimanga-v1.0.0.jar repo/index.pb repo/index.min.json repo/index.json repo/repo.json "$PUBLISH_DIR/"
+          cp -R repo/icon "$PUBLISH_DIR/"
           git -C "$PUBLISH_DIR" add -A
           if git -C "$PUBLISH_DIR" diff --cached --quiet; then
             echo "No changes to publish."
