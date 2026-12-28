@@ -100,6 +100,12 @@ marker = "    </application>"
 if marker not in xml:
     raise SystemExit("Unexpected manifest format: no </application>")
 xml = xml.replace(marker, extra + marker, 1)
+app_marker = "    <application"
+if app_marker not in xml:
+    raise SystemExit("Unexpected manifest format: no <application>")
+if 'android:name="tachiyomi.extension"' not in xml:
+    feature = '    <uses-feature android:name="tachiyomi.extension" />\n\n'
+    xml = xml.replace(app_marker, feature + app_marker, 1)
 open(sys.argv[2], "w", encoding="utf-8").write(xml)
 PY
 
