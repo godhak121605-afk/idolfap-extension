@@ -5,6 +5,7 @@
 #
 # Converts classes.dex to JVM classes with dex2jar, repacks the APK manifest
 # and resources, then signs the JAR with the same keystore as the APK.
+# Needs: java, jarsigner, keytool, python3, curl, unzip (or python3 zipfile).
 # Environment overrides:
 #   KEYSTORE      keystore path          (default ~/.android/debug.keystore)
 #   KEYSTORE_PASS keystore password      (default android)
@@ -26,41 +27,67 @@ DEX_TOOLS_URL="https://github.com/pxb1988/dex2jar/releases/download/v2.4/dex-too
 
 if [ ! -x "$DEX_TOOLS_DIR/d2j-dex2jar.sh" ]; then
   echo "Downloading dex-tools to $DEX_TOOLS_DIR"
-  TMP_ZIP="$DEX_TOOLS_DIR.zip"
-  curl -fsSL -o "$TMP_ZIP" "$DEX_TOOLS_URL"
-  rm -rf "$DEX_TOOLS_DIR" && mkdir -p "$(dirname "$DEX_TOOLS_DIR")"
-  unzip -q -o "$TMP_ZIP" -d "$(dirname "$DEX_TOOLS_DIR")"
+  TMP_ZIP="$(mktemp -d)/dex-tools.zip"
+  curl -fsSL --retry 3 --retry-delay 2 -o "$TMP_ZIP" "$DEX_TOOLS_URL"
+  rm -rf "$DEX_TOOLS_DIR"
+  python3 - "$TMP_ZIP" "$(dirname "$DEX_TOOLS_DIR")" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    z.extractall(sys.argv[2])
+PY
   rm -f "$TMP_ZIP"
   chmod +x "$DEX_TOOLS_DIR"/*.sh
+fi
+
+if [ ! -f "$KEYSTORE" ]; then
+  echo "Keystore not found: $KEYSTORE" >&2
+  exit 1
 fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-unzip -q -o "$APK" -d "$TMP/apk"
-"$DEX_TOOLS_DIR/d2j-dex2jar.sh" -f -o "$TMP/classes.jar" "$TMP/apk/classes.dex"
+mkdir -p "$TMP/apk"
+python3 - "$APK" "$TMP/apk" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as z:
+    z.extractall(sys.argv[2])
+PY
 
-mkdir -p "$TMP/jar"
-(cd "$TMP/jar" && unzip -q -o "$TMP/classes.jar")
-cp "$TMP/apk/AndroidManifest.xml" "$TMP/jar/"
-for item in resources.arsc res kotlin; do
-  if [ -e "$TMP/apk/$item" ]; then
-    cp -R "$TMP/apk/$item" "$TMP/jar/"
-  fi
-done
+"$DEX_TOOLS_DIR/d2j-dex2jar.sh" -f -o "$TMP/classes.jar" "$TMP/apk/classes.dex"
 
 OUT_ABS="$(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")"
 rm -f "$OUT_ABS"
-(cd "$TMP/jar" && zip -q -r -X "$OUT_ABS" . -x 'META-INF/*')
-OUT="$OUT_ABS"
+python3 - "$TMP/apk" "$TMP/classes.jar" "$OUT_ABS" <<'PY'
+import sys, zipfile
+from pathlib import Path
+
+apk_dir, classes_jar, out_jar = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+with zipfile.ZipFile(out_jar, "w", zipfile.ZIP_DEFLATED) as out:
+    with zipfile.ZipFile(classes_jar) as z:
+        for info in z.infolist():
+            if info.is_dir() or info.filename.startswith("META-INF/"):
+                continue
+            out.writestr(info.filename, z.read(info.filename))
+    for name in ("AndroidManifest.xml", "resources.arsc"):
+        path = apk_dir / name
+        if path.is_file():
+            out.write(path, name)
+    for folder in ("res", "kotlin"):
+        root = apk_dir / folder
+        if root.is_dir():
+            for path in sorted(root.rglob("*")):
+                if path.is_file():
+                    out.write(path, path.relative_to(apk_dir).as_posix())
+PY
 
 jarsigner -keystore "$KEYSTORE" -storepass "$KEYSTORE_PASS" -keypass "$KEY_PASS" \
-  -sigalg SHA256withRSA -digestalg SHA-256 "$OUT" "$KEY_ALIAS" >/dev/null
-jarsigner -verify "$OUT" >/dev/null
+  -sigalg SHA256withRSA -digestalg SHA-256 "$OUT_ABS" "$KEY_ALIAS" >/dev/null
+jarsigner -verify "$OUT_ABS" >/dev/null
 
 if command -v keytool >/dev/null 2>&1; then
-  FINGERPRINT="$(keytool -printcert -jarfile "$OUT" 2>/dev/null | awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}')"
-  echo "JAR ready: $OUT (cert SHA-256: ${FINGERPRINT:-unknown})"
+  FINGERPRINT="$(keytool -printcert -jarfile "$OUT_ABS" 2>/dev/null | awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}')"
+  echo "JAR ready: $OUT_ABS (cert SHA-256: ${FINGERPRINT:-unknown})"
 else
-  echo "JAR ready: $OUT"
+  echo "JAR ready: $OUT_ABS"
 fi
