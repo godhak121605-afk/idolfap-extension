@@ -58,7 +58,7 @@ jobs:
           set -euo pipefail
           APK=$(find build/outputs/apk/release -maxdepth 1 -name "*.apk" | head -n 1)
           test -n "$APK"
-          cp "$APK" repo/idolfap-v1.0.3.apk
+          cp "$APK" repo/idolfap-v1.0.4.apk
           if [ -n "$KEYSTORE_BASE64" ]; then
             export KEYSTORE="$RUNNER_TEMP/release.keystore"
             export KEYSTORE_PASS="$KEYSTORE_PASSWORD"
@@ -66,12 +66,12 @@ jobs:
             export KEY_PASS="$KEY_PASSWORD"
           fi
           chmod +x tools/make_tachimanga_jar.sh
-          if ! tools/make_tachimanga_jar.sh repo/idolfap-v1.0.3.apk repo/idolfap-tachimanga-v1.0.3.jar 2>jar-err.log; then
+          if ! tools/make_tachimanga_jar.sh repo/idolfap-v1.0.4.apk repo/idolfap-tachimanga-v1.0.4.jar 2>jar-err.log; then
             echo "::error::Tachimanga JAR step failed: $(tr '\n' ' ' < jar-err.log | tail -c 600)"
             cat jar-err.log
             exit 1
           fi
-          FP=$(keytool -printcert -jarfile repo/idolfap-tachimanga-v1.0.3.jar | awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}')
+          FP=$(keytool -printcert -jarfile repo/idolfap-tachimanga-v1.0.4.jar | awk '/SHA256:/ {gsub(/:/, "", $2); print tolower($2); exit}')
           IDOLFAP_SIGNING_KEY="$FP" python3 tools/generate_repo.py
 
       - name: Publish APK, JAR and indexes to repo branch
@@ -91,12 +91,12 @@ jobs:
             find "$PUBLISH_DIR" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           fi
           find "$PUBLISH_DIR" -maxdepth 1 -name 'idolfap-*' -delete
-          cp repo/idolfap-v1.0.3.apk repo/idolfap-tachimanga-v1.0.3.jar repo/index.pb repo/index.min.json repo/index.json repo/repo.json "$PUBLISH_DIR/"
+          cp repo/idolfap-v1.0.4.apk repo/idolfap-tachimanga-v1.0.4.jar repo/index.pb repo/index.min.json repo/index.json repo/repo.json "$PUBLISH_DIR/"
           cp -R repo/icon "$PUBLISH_DIR/"
           git -C "$PUBLISH_DIR" add -A
           if git -C "$PUBLISH_DIR" diff --cached --quiet; then
             echo "No changes to publish."
             exit 0
           fi
-          git -C "$PUBLISH_DIR" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Update IdolFap v1.0.3"
+          git -C "$PUBLISH_DIR" -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "Update IdolFap v1.0.4"
           git -C "$PUBLISH_DIR" push origin repo

@@ -89,7 +89,7 @@ extra = """        <meta-data
 
         <meta-data
             android:name="tachiyomix.contentWarning"
-            android:value="3" />
+            android:value="2" />
 
         <meta-data
             android:name="tachiyomix.extensionLib"
@@ -106,6 +106,7 @@ if app_marker not in xml:
 if 'android:name="tachiyomi.extension"' not in xml:
     feature = '    <uses-feature android:name="tachiyomi.extension" />\n\n'
     xml = xml.replace(app_marker, feature + app_marker, 1)
+xml = xml.replace('android:label="IdolFap"', 'android:label="Tachiyomi: IdolFap"', 1)
 open(sys.argv[2], "w", encoding="utf-8").write(xml)
 PY
 
@@ -116,10 +117,14 @@ import sys, zipfile
 from pathlib import Path
 
 apk_dir, classes_jar, manifest_xml, out_jar = Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]), sys.argv[4]
+# Tachimanga supplies the Kotlin runtime, OkHttp, Jsoup and the extension API itself.
+# Package only the extension classes, like the official Keiyoushi JARs; bundled
+# kotlin-stdlib classes can clash with the runtime inside the app.
+EXTENSION_PREFIX = "eu/kanade/tachiyomi/extension/all/idolfap/"
 with zipfile.ZipFile(out_jar, "w", zipfile.ZIP_DEFLATED) as out:
     with zipfile.ZipFile(classes_jar) as z:
         for info in z.infolist():
-            if info.is_dir() or info.filename.startswith("META-INF/"):
+            if info.is_dir() or not info.filename.startswith(EXTENSION_PREFIX):
                 continue
             out.writestr(info.filename, z.read(info.filename))
     out.write(manifest_xml, "AndroidManifest.xml")

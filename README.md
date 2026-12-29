@@ -5,9 +5,9 @@ Self-hostable extension repo for [idolfap.com](https://idolfap.com).
 - Package: `eu.kanade.tachiyomi.extension.all.idolfap`
 - Source: `IdolFap` (`lang = all`, NSFW on by default, `nsfw = 1`)
 - Source id: `5571223948171201` (hardcoded with `override val id`; this id is not the MD5 id that `IdolFap/all/1` would produce)
-- Version: `versionId = 4`, `versionName = 1.0.3`
-- Android: `idolfap-v1.0.3.apk` (Mihon / Tachiyomi / Tachimanga on Android)
-- iOS: `idolfap-tachimanga-v1.0.3.jar` (Tachimanga on iPhone / iPad)
+- Version: `versionId = 5`, `versionName = 1.0.4`
+- Android: `idolfap-v1.0.4.apk` (Mihon / Tachiyomi / Tachimanga on Android)
+- iOS: `idolfap-tachimanga-v1.0.4.jar` (Tachimanga on iPhone / iPad)
 
 ## How the source is organized (OnlyHaven-style)
 
@@ -54,12 +54,31 @@ publishes both formats.
 If `index.pb` fails to load, add the compatibility URL instead:
 `https://raw.githubusercontent.com/godhak121605-afk/idolfap-extension/repo/index.min.json`
 
-Manual JAR import: download `repo/idolfap-tachimanga-v1.0.3.jar` to the iPhone **Files** app, then in
+If `raw.githubusercontent.com` is slow or blocked on your network, use the jsDelivr mirror:
+`https://cdn.jsdelivr.net/gh/godhak121605-afk/idolfap-extension@repo/index.pb`
+(jsDelivr can cache for a few hours, so a new release can take time to show there.)
+
+Manual JAR import: download `repo/idolfap-tachimanga-v1.0.4.jar` to the iPhone **Files** app, then in
 Tachimanga open **Browse → Extensions → +** and select the file.
+
+### If nothing shows on the iPhone
+
+- **Extensions list stays empty:** open **Extension repos** and check the URL is saved and ends in
+  `index.pb` or `index.min.json`. Then pull down on the Extensions list to refresh it.
+- **Filter hides it:** turn off the language filter (or allow `all`) and turn on NSFW / 18+ content.
+  The extension is marked NSFW, so Tachimanga hides it while NSFW is off.
+- **Recent Tachimanga build:** update Tachimanga in the App Store (4.17 or newer is needed for
+  extension lib 1.6; IdolFap uses 1.4, which older builds also read).
+- **Extension installed, source list empty:** read the message shown in the source. A message that
+  contains "Please try later" means the site blocked your network address. Stop the app for 5 minutes
+  and use a different network (for example mobile data, not the same Wi-Fi as the computer).
+- **JAR format:** the Tachimanga JAR holds only the extension classes (`eu/kanade/tachiyomi/extension/all/idolfap/`).
+  The Kotlin runtime, OkHttp, Jsoup and the extension API come from Tachimanga, as in the official
+  Keiyoushi JARs. The APK still holds the full Android build.
 
 ## Add the repo in Tachimanga (Android) / Mihon
 
-1. Sideload `repo/idolfap-v1.0.3.apk` on the Android device, or host it and add a repo index.
+1. Sideload `repo/idolfap-v1.0.4.apk` on the Android device, or host it and add a repo index.
 2. In Tachimanga open **More → Extensions → Extension repos → Add repo**, or in Mihon open
    **Settings → Browse → Extension repos**.
 3. Enter the URL of the index file, for example:
@@ -71,7 +90,7 @@ Tachimanga open **Browse → Extensions → +** and select the file.
 The files in `repo/` are built and signed with the Android debug key. Regenerate them after a build:
 
 ```bash
-./tools/make_tachimanga_jar.sh repo/idolfap-v1.0.3.apk repo/idolfap-tachimanga-v1.0.3.jar
+./tools/make_tachimanga_jar.sh repo/idolfap-v1.0.4.apk repo/idolfap-tachimanga-v1.0.4.jar
 python3 tools/generate_repo.py
 ```
 
@@ -85,7 +104,7 @@ python3 tools/generate_repo.py
    ./gradlew assembleRelease
    ```
 
-2. The APK is in `build/outputs/apk/release/`. Copy it to the phone as `idolfap-v1.0.3.apk`.
+2. The APK is in `build/outputs/apk/release/`. Copy it to the phone as `idolfap-v1.0.4.apk`.
 3. On the phone, allow installs from the file manager or browser, then open the APK.
    Tachimanga detects the `tachiyomi.extension` meta-data and the extension appears in **Extensions**.
 4. Alternative from a computer: `adb install -r build/outputs/apk/release/*.apk`.
@@ -109,7 +128,7 @@ When `KEYSTORE_BASE64` exists, CI decodes it and passes `IDOLFAP_STORE_FILE`, `I
 1. Checkout, set up Java 17, set up Android SDK, `chmod +x gradlew`.
 2. Optional keystore setup from secrets.
 3. `./gradlew assembleRelease`.
-4. Copy the APK to `repo/idolfap-v1.0.3.apk` and write `repo/index.min.json`.
+4. Copy the APK to `repo/idolfap-v1.0.4.apk` and write `repo/index.min.json`.
 5. Commit and push both files to the `repo` branch with `GITHUB_TOKEN`.
 
 Publish trigger: push to `main` or manual **workflow_dispatch**.
@@ -459,7 +478,7 @@ src/main/java/eu/kanade/tachiyomi/extension/all/idolfap/IdolFap.kt
 src/main/java/eu/kanade/tachiyomi/extension/all/idolfap/IdolFapFactory.kt
 .github/workflows/build.yml
 repo/index.min.json
-repo/idolfap-v1.0.3.apk                  # example debug-signed build of this tree
+repo/idolfap-v1.0.4.apk                  # example debug-signed build of this tree
 README.md
 ```
 

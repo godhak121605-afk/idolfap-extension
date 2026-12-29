@@ -13,10 +13,10 @@
             android:value="IdolFap" />
         <meta-data
             android:name="tachiyomi.extension.versionId"
-            android:value="4" />
+            android:value="5" />
         <meta-data
             android:name="tachiyomi.extension.versionName"
-            android:value="1.0.3" />
+            android:value="1.0.4" />
         <meta-data
             android:name="tachiyomi.extension.lang"
             android:value="all" />

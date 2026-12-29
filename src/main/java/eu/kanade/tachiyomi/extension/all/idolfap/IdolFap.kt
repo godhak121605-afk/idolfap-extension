@@ -43,7 +43,7 @@ class IdolFap : HttpSource(), ConfigurableSource {
     override val name = "IdolFap"
     override val baseUrl = "https://idolfap.com"
     override val lang = "all"
-    override val versionId = 4
+    override val versionId = 5
     override val id = 5571223948171201L
     override val supportsLatest = true
 
